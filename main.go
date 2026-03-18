@@ -14,10 +14,15 @@ import (
 	"golang.org/x/image/font/basicfont"
 )
 
+const gameLength = 30 * time.Second
+const radius = 10.0
+
+// main starts the OpenGL event loop
 func main() {
 	opengl.Run(run)
 }
 
+// run initializes the window and handles full game sessions
 func run() {
 	cfg := opengl.WindowConfig{
 		Title:  "Pixel Rocks!",
@@ -31,21 +36,23 @@ func run() {
 
 	showHomeScreen(win)
 
+	// Overall game-loop
 	for !win.Closed() {
 		gameStart := time.Now()
-		gameLength := 10 * time.Second
 
+		// Initial circle
 		circle := imdraw.New(nil)
 		circlePos := pixel.V(win.Bounds().W()/2, win.Bounds().H()/2)
-		radius := 10.0
 		clickStart := time.Now()
 
+		// User stats
 		times := []time.Duration{}
 		numClicks := 0
 
 		timerAtlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
 		timerText := text.New(pixel.V(15, win.Bounds().H()-25), timerAtlas)
 
+		// Keep circles out of the timer area so they stay fully clickable
 		timerSafeZone := pixel.R(
 			0,
 			win.Bounds().H()-40,
@@ -57,6 +64,7 @@ func run() {
 
 		restart := false
 
+		// This inner loop runs one timed round
 		for !win.Closed() {
 			elapsed := time.Since(gameStart)
 			timeLeft := gameLength - elapsed
@@ -66,6 +74,7 @@ func run() {
 
 				score := 0.0
 				if avg > 0 {
+					// Higher score means more clicks in less average time
 					score = math.Round(float64(numClicks) / avg)
 				}
 
@@ -75,6 +84,7 @@ func run() {
 
 			win.Clear(colornames.Skyblue)
 
+			// Check if user clicked on the circle
 			if win.JustPressed(pixel.MouseButtonLeft) {
 				if pointInCircle(win.MousePosition(), circlePos, radius) {
 					clickTime := time.Since(clickStart)
@@ -110,6 +120,7 @@ func run() {
 	}
 }
 
+// showGameOverScreen draws the summary and returns true if Play Again is pressed
 func showGameOverScreen(win *opengl.Window, score float64, clicks int, avg float64) bool {
 	atlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
 
@@ -156,6 +167,7 @@ func showGameOverScreen(win *opengl.Window, score float64, clicks int, avg float
 
 	buttons := imdraw.New(nil)
 
+	// Display game over screen until one of the buttons is pressed
 	for !win.Closed() {
 		mouse := win.MousePosition()
 		playAgainHovered := playAgainRect.Contains(mouse)
@@ -210,6 +222,7 @@ func showGameOverScreen(win *opengl.Window, score float64, clicks int, avg float
 	return false
 }
 
+// showHomeScreen displays instructions and waits for the player to start
 func showHomeScreen(win *opengl.Window) {
 	atlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
 
@@ -247,6 +260,7 @@ func showHomeScreen(win *opengl.Window) {
 
 	button := imdraw.New(nil)
 
+	// Show home screen until start is pressed
 	for !win.Closed() {
 		mouse := win.MousePosition()
 		hovered := buttonRect.Contains(mouse)
@@ -282,6 +296,7 @@ func showHomeScreen(win *opengl.Window) {
 	}
 }
 
+// spawnCircleOutsideZone returns a random circle center that avoids the forbidden area
 func spawnCircleOutsideZone(bounds pixel.Rect, radius float64, forbidden pixel.Rect) pixel.Vec {
 	for {
 		pos := pixel.V(
@@ -303,6 +318,7 @@ func spawnCircleOutsideZone(bounds pixel.Rect, radius float64, forbidden pixel.R
 	}
 }
 
+// rectsOverlap reports whether two axis-aligned rectangles intersect
 func rectsOverlap(a, b pixel.Rect) bool {
 	return a.Min.X < b.Max.X &&
 		a.Max.X > b.Min.X &&
@@ -310,12 +326,14 @@ func rectsOverlap(a, b pixel.Rect) bool {
 		a.Max.Y > b.Min.Y
 }
 
+// pointInCircle reports whether p lies inside the circle centered at center
 func pointInCircle(p, center pixel.Vec, radius float64) bool {
 	dx := p.X - center.X
 	dy := p.Y - center.Y
 	return dx*dx+dy*dy <= radius*radius
 }
 
+// averageTime returns the mean duration for all recorded click times
 func averageTime(times []time.Duration) time.Duration {
 	if len(times) == 0 {
 		return 0
