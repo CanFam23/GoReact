@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"image/color"
 	"math"
 	"math/rand/v2"
 	"time"
@@ -32,77 +31,183 @@ func run() {
 
 	showHomeScreen(win)
 
-	gameStart := time.Now()
-	gameLength := 10 * time.Second
+	for !win.Closed() {
+		gameStart := time.Now()
+		gameLength := 10 * time.Second
 
-	circle := imdraw.New(nil)
-	radius := 10.0
+		circle := imdraw.New(nil)
+		circlePos := pixel.V(win.Bounds().W()/2, win.Bounds().H()/2)
+		radius := 10.0
+		clickStart := time.Now()
 
-	// Text setup
-	timerAtlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
-	timerText := text.New(pixel.V(15, win.Bounds().H()-25), timerAtlas)
+		times := []time.Duration{}
+		numClicks := 0
 
-	// Reserve space for timer in top-left corner so the circle cannot spawn there.
-	timerSafeZone := pixel.R(
-		0,
-		win.Bounds().H()-40,
-		170,
-		win.Bounds().H(),
+		timerAtlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
+		timerText := text.New(pixel.V(15, win.Bounds().H()-25), timerAtlas)
+
+		timerSafeZone := pixel.R(
+			0,
+			win.Bounds().H()-40,
+			170,
+			win.Bounds().H(),
+		)
+
+		circlePos = spawnCircleOutsideZone(win.Bounds(), radius, timerSafeZone)
+
+		restart := false
+
+		for !win.Closed() {
+			elapsed := time.Since(gameStart)
+			timeLeft := gameLength - elapsed
+
+			if timeLeft <= 0 {
+				avg := averageTime(times).Seconds()
+
+				score := 0.0
+				if avg > 0 {
+					score = math.Round(float64(numClicks) / avg)
+				}
+
+				restart = showGameOverScreen(win, score, numClicks, avg)
+				break
+			}
+
+			win.Clear(colornames.Skyblue)
+
+			if win.JustPressed(pixel.MouseButtonLeft) {
+				if pointInCircle(win.MousePosition(), circlePos, radius) {
+					clickTime := time.Since(clickStart)
+					times = append(times, clickTime)
+					numClicks++
+					clickStart = time.Now()
+
+					circlePos = spawnCircleOutsideZone(win.Bounds(), radius, timerSafeZone)
+				}
+			}
+
+			circle.Clear()
+			circle.Color = colornames.Red
+			circle.Push(circlePos)
+			circle.Circle(radius, 0)
+			circle.Draw(win)
+
+			timerText.Clear()
+			timerText.Color = colornames.Black
+			fmt.Fprintf(timerText, "Time Left: %.1f", timeLeft.Seconds())
+			timerText.Draw(win, pixel.IM)
+
+			win.Update()
+		}
+
+		if win.Closed() {
+			return
+		}
+
+		if !restart {
+			return
+		}
+	}
+}
+
+func showGameOverScreen(win *opengl.Window, score float64, clicks int, avg float64) bool {
+	atlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
+
+	titlePos := pixel.V(win.Bounds().W()/2-120, win.Bounds().H()-80)
+	bodyPos := pixel.V(win.Bounds().W()/2-180, win.Bounds().H()/2+40)
+
+	playAgainRect := pixel.R(
+		win.Bounds().W()/2-170,
+		100,
+		win.Bounds().W()/2-20,
+		150,
 	)
 
-	circlePos := spawnCircleOutsideZone(win.Bounds(), radius, timerSafeZone)
-	clickStart := time.Now()
+	quitRect := pixel.R(
+		win.Bounds().W()/2+20,
+		100,
+		win.Bounds().W()/2+170,
+		150,
+	)
 
-	times := []time.Duration{}
-	numClicks := 0
+	titleTxt := text.New(titlePos, atlas)
+	titleTxt.Color = colornames.White
+	fmt.Fprintln(titleTxt, "Game Over")
+
+	bodyTxt := text.New(bodyPos, atlas)
+	bodyTxt.Color = colornames.White
+	fmt.Fprintf(bodyTxt, "Score: %.0f\n", score)
+	fmt.Fprintf(bodyTxt, "Circles Clicked: %d\n", clicks)
+	fmt.Fprintf(bodyTxt, "Average Reaction Time: %.3f sec\n", avg)
+
+	playAgainLabel := text.New(
+		pixel.V(playAgainRect.Min.X+25, playAgainRect.Min.Y+18),
+		atlas,
+	)
+	playAgainLabel.Color = colornames.Black
+	fmt.Fprintln(playAgainLabel, "PLAY AGAIN")
+
+	quitLabel := text.New(
+		pixel.V(quitRect.Min.X+55, quitRect.Min.Y+18),
+		atlas,
+	)
+	quitLabel.Color = colornames.Black
+	fmt.Fprintln(quitLabel, "QUIT")
+
+	buttons := imdraw.New(nil)
 
 	for !win.Closed() {
-		elapsed := time.Since(gameStart)
-		timeLeft := gameLength - elapsed
+		mouse := win.MousePosition()
+		playAgainHovered := playAgainRect.Contains(mouse)
+		quitHovered := quitRect.Contains(mouse)
 
-		if timeLeft <= 0 {
-			fmt.Println("End Game")
-			avg := averageTime(times).Seconds()
+		win.Clear(colornames.Darkslateblue)
 
-			score := 0.0
-			if avg > 0 {
-				score = math.Round(float64(numClicks) / avg)
-			}
+		buttons.Clear()
 
-			fmt.Println(score)
-			win.SetClosed(true)
-			break
+		if playAgainHovered {
+			buttons.Color = colornames.Lightgreen
+		} else {
+			buttons.Color = colornames.Skyblue
 		}
+		buttons.Push(playAgainRect.Min, playAgainRect.Max)
+		buttons.Rectangle(0)
 
-		win.Clear(colornames.Skyblue)
+		buttons.Color = colornames.White
+		buttons.Push(playAgainRect.Min, playAgainRect.Max)
+		buttons.Rectangle(2)
+
+		if quitHovered {
+			buttons.Color = colornames.Indianred
+		} else {
+			buttons.Color = colornames.Skyblue
+		}
+		buttons.Push(quitRect.Min, quitRect.Max)
+		buttons.Rectangle(0)
+
+		buttons.Color = colornames.White
+		buttons.Push(quitRect.Min, quitRect.Max)
+		buttons.Rectangle(2)
+
+		titleTxt.Draw(win, pixel.IM.Scaled(titlePos, 4))
+		bodyTxt.Draw(win, pixel.IM.Scaled(bodyPos, 2))
+		buttons.Draw(win)
+		playAgainLabel.Draw(win, pixel.IM)
+		quitLabel.Draw(win, pixel.IM)
 
 		if win.JustPressed(pixel.MouseButtonLeft) {
-			if pointInCircle(win.MousePosition(), circlePos, radius) {
-				clickTime := time.Since(clickStart)
-				fmt.Println(clickTime)
-				times = append(times, clickTime)
-				numClicks++
-				clickStart = time.Now()
-
-				circlePos = spawnCircleOutsideZone(win.Bounds(), radius, timerSafeZone)
+			if playAgainHovered {
+				return true
+			}
+			if quitHovered {
+				return false
 			}
 		}
-
-		// Draw circle
-		circle.Clear()
-		circle.Color = colornames.Red
-		circle.Push(circlePos)
-		circle.Circle(radius, 0)
-		circle.Draw(win)
-
-		// Draw timer text in top-left corner
-		timerText.Clear()
-		timerText.Color = color.Black
-		fmt.Fprintf(timerText, "Time Left: %.1f", timeLeft.Seconds())
-		timerText.Draw(win, pixel.IM)
 
 		win.Update()
 	}
+
+	return false
 }
 
 func showHomeScreen(win *opengl.Window) {
@@ -129,9 +234,9 @@ func showHomeScreen(win *opengl.Window) {
 	fmt.Fprintln(bodyTxt, "Test your reaction speed.")
 	fmt.Fprintln(bodyTxt, "")
 	fmt.Fprintln(bodyTxt, "Instructions")
-	fmt.Fprintln(bodyTxt, "• Click as many circles as you can in 30 seconds")
-	fmt.Fprintln(bodyTxt, "• Each click records your reaction time")
-	fmt.Fprintln(bodyTxt, "• Final result = number of clicks / average reaction time")
+	fmt.Fprintln(bodyTxt, "- Click as many circles as you can in 30 seconds")
+	fmt.Fprintln(bodyTxt, "- Each click records your reaction time")
+	fmt.Fprintln(bodyTxt, "- Final result = number of clicks / average reaction time")
 
 	buttonLabel := text.New(
 		pixel.V(buttonRect.Min.X+45, buttonRect.Min.Y+18),
