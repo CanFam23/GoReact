@@ -2,13 +2,15 @@ package main
 
 import (
 	"fmt"
-	"math/rand"
+	"math/rand/v2"
 	"time"
 
 	"github.com/gopxl/pixel/v2"
 	"github.com/gopxl/pixel/v2/backends/opengl"
 	"github.com/gopxl/pixel/v2/ext/imdraw"
+	"github.com/gopxl/pixel/v2/ext/text"
 	"golang.org/x/image/colornames"
+	"golang.org/x/image/font/basicfont"
 )
 
 func main() {
@@ -25,6 +27,8 @@ func run() {
 	if err != nil {
 		panic(err)
 	}
+
+	showHomeScreen(win)
 
 	gameStart := time.Now()
 	gameLength := 30 * time.Second
@@ -63,6 +67,78 @@ func run() {
 		circle.Circle(radius, 0)
 
 		circle.Draw(win)
+		win.Update()
+	}
+}
+
+func showHomeScreen(win *opengl.Window) {
+	atlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
+
+	// Layout
+	titlePos := pixel.V(win.Bounds().W()/2-100, win.Bounds().H()-60)
+	bodyPos := pixel.V(80, win.Bounds().H()-150)
+
+	buttonRect := pixel.R(
+		win.Bounds().W()/2-70,
+		70,
+		win.Bounds().W()/2+70,
+		120,
+	)
+
+	// Static text objects
+	titleTxt := text.New(titlePos, atlas)
+	titleTxt.Color = colornames.White
+	fmt.Fprintln(titleTxt, "GoReact")
+
+	bodyTxt := text.New(bodyPos, atlas)
+	bodyTxt.Color = colornames.White
+	fmt.Fprintln(bodyTxt, "Test your reaction speed.")
+	fmt.Fprintln(bodyTxt, "")
+	fmt.Fprintln(bodyTxt, "Instructions")
+	fmt.Fprintln(bodyTxt, "• Click as many circles as you can in 30 seconds")
+	fmt.Fprintln(bodyTxt, "• Each click records your reaction time")
+	fmt.Fprintln(bodyTxt, "• Final result = number of clicks / average reaction time")
+
+	buttonLabel := text.New(
+		pixel.V(buttonRect.Min.X+45, buttonRect.Min.Y+18),
+		atlas,
+	)
+	buttonLabel.Color = colornames.Black
+	fmt.Fprintln(buttonLabel, "START")
+
+	button := imdraw.New(nil)
+
+	for !win.Closed() {
+		mouse := win.MousePosition()
+		hovered := buttonRect.Contains(mouse)
+
+		win.Clear(colornames.Darkslateblue)
+
+		// Button
+		button.Clear()
+		if hovered {
+			button.Color = colornames.Lightgreen
+		} else {
+			button.Color = colornames.Skyblue
+		}
+		button.Push(buttonRect.Min, buttonRect.Max)
+		button.Rectangle(0)
+
+		// Button border
+		button.Color = colornames.White
+		button.Push(buttonRect.Min, buttonRect.Max)
+		button.Rectangle(2)
+
+		// Draw UI
+		titleTxt.Draw(win, pixel.IM.Scaled(titlePos, 4))
+		bodyTxt.Draw(win, pixel.IM.Scaled(bodyPos, 2))
+		button.Draw(win)
+		buttonLabel.Draw(win, pixel.IM)
+
+		if win.JustPressed(pixel.MouseButtonLeft) && hovered {
+			return
+		}
+
 		win.Update()
 	}
 }
