@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"time"
 
@@ -31,7 +32,7 @@ func run() {
 	showHomeScreen(win)
 
 	gameStart := time.Now()
-	gameLength := 30 * time.Second
+	gameLength := 10 * time.Second
 
 	circle := imdraw.New(nil)
 	circlePos := pixel.V(win.Bounds().W()/2, win.Bounds().H()/2)
@@ -39,11 +40,14 @@ func run() {
 	clickStart := time.Now()
 
 	times := []time.Duration{}
+	numClicks := 0
 
 	for !win.Closed() {
 		if time.Since(gameStart) > gameLength {
 			fmt.Println("End Game")
-			fmt.Println(averageTime(times))
+			avg := averageTime(times).Seconds()
+			score := math.Round(float64(numClicks) / avg)
+			fmt.Println(score)
 			win.SetClosed(true)
 			break
 		}
@@ -53,10 +57,11 @@ func run() {
 			if pointInCircle(win.MousePosition(), circlePos, radius) {
 				fmt.Println(time.Since(clickStart))
 				times = append(times, time.Since(clickStart))
+				numClicks++
 				clickStart = time.Now()
 				circlePos = pixel.V(
-					radius/2+(rand.Float64()*win.Bounds().W()-radius/2),
-					radius/2+(rand.Float64()*win.Bounds().H()-radius/2),
+					radius+(rand.Float64()*win.Bounds().W()-radius),
+					radius+(rand.Float64()*win.Bounds().H()-radius),
 				)
 			}
 		}
