@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"math"
 	"math/rand/v2"
 	"time"
@@ -35,43 +36,71 @@ func run() {
 	gameLength := 10 * time.Second
 
 	circle := imdraw.New(nil)
-	circlePos := pixel.V(win.Bounds().W()/2, win.Bounds().H()/2)
 	radius := 10.0
+
+	// Text setup
+	timerAtlas := text.NewAtlas(basicfont.Face7x13, text.ASCII)
+	timerText := text.New(pixel.V(15, win.Bounds().H()-25), timerAtlas)
+
+	// Reserve space for timer in top-left corner so the circle cannot spawn there.
+	timerSafeZone := pixel.R(
+		0,
+		win.Bounds().H()-40,
+		170,
+		win.Bounds().H(),
+	)
+
+	circlePos := spawnCircleOutsideZone(win.Bounds(), radius, timerSafeZone)
 	clickStart := time.Now()
 
 	times := []time.Duration{}
 	numClicks := 0
 
 	for !win.Closed() {
-		if time.Since(gameStart) > gameLength {
+		elapsed := time.Since(gameStart)
+		timeLeft := gameLength - elapsed
+
+		if timeLeft <= 0 {
 			fmt.Println("End Game")
 			avg := averageTime(times).Seconds()
-			score := math.Round(float64(numClicks) / avg)
+
+			score := 0.0
+			if avg > 0 {
+				score = math.Round(float64(numClicks) / avg)
+			}
+
 			fmt.Println(score)
 			win.SetClosed(true)
 			break
 		}
+
 		win.Clear(colornames.Skyblue)
 
 		if win.JustPressed(pixel.MouseButtonLeft) {
 			if pointInCircle(win.MousePosition(), circlePos, radius) {
-				fmt.Println(time.Since(clickStart))
-				times = append(times, time.Since(clickStart))
+				clickTime := time.Since(clickStart)
+				fmt.Println(clickTime)
+				times = append(times, clickTime)
 				numClicks++
 				clickStart = time.Now()
-				circlePos = pixel.V(
-					radius+(rand.Float64()*win.Bounds().W()-radius),
-					radius+(rand.Float64()*win.Bounds().H()-radius),
-				)
+
+				circlePos = spawnCircleOutsideZone(win.Bounds(), radius, timerSafeZone)
 			}
 		}
 
-		circle.Clear() // remove previously drawn geometry
+		// Draw circle
+		circle.Clear()
 		circle.Color = colornames.Red
 		circle.Push(circlePos)
 		circle.Circle(radius, 0)
-
 		circle.Draw(win)
+
+		// Draw timer text in top-left corner
+		timerText.Clear()
+		timerText.Color = color.Black
+		fmt.Fprintf(timerText, "Time Left: %.1f", timeLeft.Seconds())
+		timerText.Draw(win, pixel.IM)
+
 		win.Update()
 	}
 }
@@ -146,6 +175,34 @@ func showHomeScreen(win *opengl.Window) {
 
 		win.Update()
 	}
+}
+
+func spawnCircleOutsideZone(bounds pixel.Rect, radius float64, forbidden pixel.Rect) pixel.Vec {
+	for {
+		pos := pixel.V(
+			radius+rand.Float64()*(bounds.W()-2*radius),
+			radius+rand.Float64()*(bounds.H()-2*radius),
+		)
+
+		// Treat the circle like a bounding box for overlap testing
+		circleRect := pixel.R(
+			pos.X-radius,
+			pos.Y-radius,
+			pos.X+radius,
+			pos.Y+radius,
+		)
+
+		if !rectsOverlap(circleRect, forbidden) {
+			return pos
+		}
+	}
+}
+
+func rectsOverlap(a, b pixel.Rect) bool {
+	return a.Min.X < b.Max.X &&
+		a.Max.X > b.Min.X &&
+		a.Min.Y < b.Max.Y &&
+		a.Max.Y > b.Min.Y
 }
 
 func pointInCircle(p, center pixel.Vec, radius float64) bool {
